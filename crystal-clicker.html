@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Кристальна Шахта</title>
+<style>
+  :root{
+    --bg-deep:#0b0d17;
+    --bg-panel:#161a2c;
+    --crystal:#7df9ff;
+    --crystal2:#b388ff;
+    --gold:#ffd166;
+    --text:#e8eaf6;
+    --muted:#8a8fb8;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color: transparent;}
+  body{
+    margin:0; min-height:100vh;
+    background: radial-gradient(circle at 50% 0%, #1a1f3a 0%, var(--bg-deep) 60%);
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    color: var(--text);
+    display:flex; flex-direction:column; align-items:center;
+    padding: 16px; user-select:none;
+  }
+  h1{
+    font-size: 1.4rem; letter-spacing: 2px; margin: 8px 0 4px;
+    background: linear-gradient(90deg, var(--crystal), var(--crystal2));
+    -webkit-background-clip:text; background-clip:text; color:transparent;
+  }
+  .stats{
+    display:flex; gap:12px; font-size:0.95rem; color:var(--muted); margin-bottom:10px; flex-wrap:wrap; justify-content:center;
+  }
+  .stats b{color:var(--gold)}
+  #crystal-wrap{
+    position:relative; width:220px; height:220px; margin: 10px 0;
+    display:flex; align-items:center; justify-content:center;
+    cursor:pointer;
+  }
+  #crystal{
+    width:160px; height:160px;
+    clip-path: polygon(50% 0%, 90% 25%, 100% 65%, 50% 100%, 0% 65%, 10% 25%);
+    background: linear-gradient(145deg, var(--crystal), var(--crystal2));
+    box-shadow: 0 0 40px var(--crystal2), inset 0 0 30px rgba(255,255,255,0.4);
+    transition: transform 0.08s ease;
+    animation: float 3s ease-in-out infinite;
+  }
+  @keyframes float{
+    0%,100%{transform: translateY(0) rotate(0deg);}
+    50%{transform: translateY(-8px) rotate(3deg);}
+  }
+  #crystal-wrap.active #crystal{transform: scale(0.88) rotate(-2deg);}
+  .float-num{
+    position:absolute; pointer-events:none; font-weight:bold; color:var(--gold);
+    animation: rise 0.9s ease-out forwards; font-size:1.1rem;
+  }
+  @keyframes rise{
+    0%{opacity:1; transform: translateY(0) scale(1);}
+    100%{opacity:0; transform: translateY(-70px) scale(1.3);}
+  }
+  .panel{
+    background: var(--bg-panel); border-radius:14px; padding:14px;
+    width:100%; max-width:420px; margin-top:14px;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.4);
+  }
+  .panel h2{margin:0 0 10px; font-size:1rem; color:var(--crystal); letter-spacing:1px;}
+  .upgrade{
+    display:flex; justify-content:space-between; align-items:center;
+    background: #1f2440; border-radius:10px; padding:10px 12px; margin-bottom:8px;
+    cursor:pointer; transition: background 0.15s, transform 0.1s;
+    border: 1px solid transparent;
+  }
+  .upgrade:active{transform: scale(0.98);}
+  .upgrade.affordable{border-color: var(--gold);}
+  .upgrade.disabled{opacity:0.45; cursor:default;}
+  .upgrade .info{display:flex; flex-direction:column;}
+  .upgrade .name{font-weight:600; font-size:0.95rem;}
+  .upgrade .desc{font-size:0.75rem; color:var(--muted);}
+  .upgrade .cost{font-weight:bold; color:var(--gold); font-size:0.9rem; white-space:nowrap; margin-left:10px;}
+  .upgrade .level{font-size:0.75rem; color:var(--crystal2); margin-top:2px;}
+  footer{margin-top:16px; font-size:0.75rem; color:var(--muted); text-align:center;}
+  #reset-btn{
+    margin-top:12px; background:#2a1f30; color:#ff8a8a; border:1px solid #5a2a2a;
+    padding:8px 14px; border-radius:8px; font-size:0.8rem; cursor:pointer;
+  }
+</style>
+</head>
+<body>
+
+<h1>⛏ КРИСТАЛЬНА ШАХТА</h1>
+<div class="stats">
+  <div>💎 <b id="crystals">0</b></div>
+  <div>за клік: <b id="perclick">1</b></div>
+  <div>за сек: <b id="persec">0</b></div>
+</div>
+
+<div id="crystal-wrap">
+  <div id="crystal"></div>
+</div>
+
+<div class="panel">
+  <h2>⚡ ПОКРАЩЕННЯ КЛІКУ</h2>
+  <div id="click-upgrades"></div>
+</div>
+
+<div class="panel">
+  <h2>🏭 ВИДОБУТОК (пасивний)</h2>
+  <div id="auto-upgrades"></div>
+</div>
+
+<button id="reset-btn">Скинути прогрес</button>
+<footer>Прогрес зберігається автоматично у пам'яті сесії 💾</footer>
+
+<script>
+const state = {
+  crystals: 0,
+  perClick: 1,
+  perSec: 0,
+  clickUpgrades: [
+    {id:'pick', name:'Залізна кирка', desc:'+1 до кліку', baseCost:15, level:0, mult:1.15, value:1},
+    {id:'gloves', name:'Зачаровані рукавиці', desc:'+5 до кліку', baseCost:120, level:0, mult:1.17, value:5},
+    {id:'crit', name:'Кристалічний резонанс', desc:'+25 до кліку', baseCost:1200, level:0, mult:1.18, value:25},
+    {id:'cosmic', name:'Космічний удар', desc:'+150 до кліку', baseCost:15000, level:0, mult:1.2, value:150},
+  ],
+  autoUpgrades: [
+    {id:'worker', name:'Шахтар-гном', desc:'+1 кристал/сек', baseCost:50, level:0, mult:1.16, value:1},
+    {id:'drill', name:'Бур-автомат', desc:'+5 кристалів/сек', baseCost:400, level:0, mult:1.17, value:5},
+    {id:'golem', name:'Кам\'яний голем', desc:'+25 кристалів/сек', baseCost:5000, level:0, mult:1.19, value:25},
+    {id:'portal', name:'Портал у кристальний вимір', desc:'+200 кристалів/сек', baseCost:75000, level:0, mult:1.21, value:200},
+  ]
+};
+
+function cost(u){ return Math.ceil(u.baseCost * Math.pow(u.mult, u.level)); }
+function fmt(n){
+  if(n < 1000) return Math.floor(n).toString();
+  const units = ['K','M','B','T','Qa','Qi'];
+  let i = -1;
+  while(n >= 1000 && i < units.length-1){ n/=1000; i++; }
+  return n.toFixed(2) + units[i];
+}
+
+function recalc(){
+  state.perClick = 1;
+  state.clickUpgrades.forEach(u => state.perClick += u.level * u.value);
+  state.perSec = 0;
+  state.autoUpgrades.forEach(u => state.perSec += u.level * u.value);
+}
+
+function render(){
+  document.getElementById('crystals').textContent = fmt(state.crystals);
+  document.getElementById('perclick').textContent = fmt(state.perClick);
+  document.getElementById('persec').textContent = fmt(state.perSec);
+
+  renderList('click-upgrades', state.clickUpgrades);
+  renderList('auto-upgrades', state.autoUpgrades);
+}
+
+function renderList(containerId, list){
+  const c = document.getElementById(containerId);
+  c.innerHTML = '';
+  list.forEach(u => {
+    const c_ = cost(u);
+    const div = document.createElement('div');
+    div.className = 'upgrade ' + (state.crystals >= c_ ? 'affordable' : 'disabled');
+    div.innerHTML = `
+      <div class="info">
+        <div class="name">${u.name}</div>
+        <div class="desc">${u.desc}</div>
+        <div class="level">Рівень: ${u.level}</div>
+      </div>
+      <div class="cost">💎 ${fmt(c_)}</div>
+    `;
+    div.onclick = () => buy(u);
+    c.appendChild(div);
+  });
+}
+
+function buy(u){
+  const c_ = cost(u);
+  if(state.crystals >= c_){
+    state.crystals -= c_;
+    u.level++;
+    recalc();
+    render();
+    save();
+  }
+}
+
+const wrap = document.getElementById('crystal-wrap');
+wrap.addEventListener('click', (e) => {
+  state.crystals += state.perClick;
+  wrap.classList.add('active');
+  setTimeout(()=>wrap.classList.remove('active'), 80);
+
+  const f = document.createElement('div');
+  f.className = 'float-num';
+  f.textContent = '+' + fmt(state.perClick);
+  const rect = wrap.getBoundingClientRect();
+  const x = (e.clientX || (rect.left+rect.width/2)) - rect.left;
+  const y = (e.clientY || (rect.top+rect.height/2)) - rect.top;
+  f.style.left = x + 'px';
+  f.style.top = y + 'px';
+  wrap.appendChild(f);
+  setTimeout(()=>f.remove(), 900);
+
+  render();
+  save();
+});
+
+document.getElementById('reset-btn').onclick = () => {
+  if(confirm('Точно скинути весь прогрес?')){
+    Object.assign(state, {crystals:0, perClick:1, perSec:0});
+    state.clickUpgrades.forEach(u=>u.level=0);
+    state.autoUpgrades.forEach(u=>u.level=0);
+    recalc(); render(); save();
+  }
+};
+
+// автопасивний дохід
+let lastTick = Date.now();
+setInterval(()=>{
+  const now = Date.now();
+  const dt = (now - lastTick)/1000;
+  lastTick = now;
+  if(state.perSec > 0){
+    state.crystals += state.perSec * dt;
+    render();
+  }
+}, 200);
+
+setInterval(save, 5000);
+
+function save(){
+  try{
+    sessionStorage.setItem('crystalMineSave', JSON.stringify(state));
+  }catch(e){}
+}
+function load(){
+  try{
+    const raw = sessionStorage.getItem('crystalMineSave');
+    if(raw){
+      const data = JSON.parse(raw);
+      Object.assign(state, data);
+    }
+  }catch(e){}
+}
+
+load();
+recalc();
+render();
+</script>
+</body>
+</html>
